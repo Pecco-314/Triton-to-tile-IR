@@ -1,4 +1,4 @@
-// RUN: triton-cuda-tile-opt %s -split-input-file -verify-diagnostics --pass-pipeline="builtin.module(convert-triton-to-cuda-tile{approx-modifier=true flush-to-zero-modifier=true num-warps-in-cta=8},reconcile-unrealized-casts)" | FileCheck --check-prefixes=APPROX,NATIVE,ASM %s
+// RUN: triton-cuda-tile-opt %s -split-input-file -verify-diagnostics --pass-pipeline="builtin.module(convert-triton-to-cuda-tile{approx-modifier=true flush-to-zero-modifier=true num-warps-in-cta=8 num-stages=5},reconcile-unrealized-casts)" | FileCheck --check-prefixes=APPROX,NATIVE,ASM %s
 // RUN: triton-cuda-tile-opt %s -split-input-file -verify-diagnostics --pass-pipeline="builtin.module(convert-triton-to-cuda-tile{approx-modifier=false flush-to-zero-modifier=false num-warps-in-cta=4},reconcile-unrealized-casts)" | FileCheck --check-prefixes=FULL,NATIVE,ASM %s
 
 module {
@@ -15,6 +15,34 @@ module {
 // FULL-LABEL: entry @exp_precision
 // FULL-SAME: num_worker_warps_per_cta = 4
 // FULL: exp %{{[^ ]+}} : tile<f32>
+
+// -----
+
+// The kernel hint applies to the load. The loop specifies its own store latency.
+module {
+  tt.func public @num_stages(%in: !tt.ptr<f32>, %out: !tt.ptr<f32>, %n: i32) {
+    %c0 = arith.constant 0 : i32
+    %c128 = arith.constant 128 : i32
+    %offsets = tt.make_range {start = 0 : i32, end = 128 : i32} : tensor<128xi32>
+    %src = tt.splat %in : !tt.ptr<f32> -> tensor<128x!tt.ptr<f32>>
+    %ptrs = tt.addptr %src, %offsets : tensor<128x!tt.ptr<f32>>, tensor<128xi32>
+    %x = tt.load %ptrs : tensor<128x!tt.ptr<f32>>
+    scf.for %i = %c0 to %n step %c128 : i32 {
+      %base = tt.addptr %out, %i : !tt.ptr<f32>, i32
+      %dst = tt.splat %base : !tt.ptr<f32> -> tensor<128x!tt.ptr<f32>>
+      %row = tt.addptr %dst, %offsets : tensor<128x!tt.ptr<f32>>, tensor<128xi32>
+      tt.store %row, %x : tensor<128x!tt.ptr<f32>>
+    } {tt.num_stages = 2 : i32}
+    tt.return
+  }
+}
+// APPROX-LABEL: entry @num_stages
+// APPROX: load_ptr_tko {{.*}}latency = 5
+// APPROX: store_ptr_tko {{.*}}latency = 2
+// FULL-LABEL: entry @num_stages
+// FULL: load_ptr_tko
+// FULL-NOT: latency
+// FULL: store_ptr_tko {{.*}}latency = 2
 
 // -----
 

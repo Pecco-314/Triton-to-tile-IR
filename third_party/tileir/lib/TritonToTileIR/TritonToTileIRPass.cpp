@@ -4291,8 +4291,6 @@ struct ConvertTritonToCudaTile
 public:
   // Map from load/store operations to num_stages from its parent ForOp.
   DenseMap<Operation *, int> numStagesMap;
-  // Value of per-kernel num_stages.
-  std::optional<int> numStages;
 
   ConvertTritonToCudaTile() = default;
   ConvertTritonToCudaTile(bool approxModifier, bool flushToZeroModifier,
@@ -4305,7 +4303,7 @@ public:
     this->numCTAInCGA = numCTAInCGA;
     this->simtNumWarpsInCTA = simtNumWarpsInCTA;
     this->occupancy = occupancy;
-    this->numStages = numStages;
+    this->numStages = numStages.value_or(0);
   }
   void runOnOperation() override {
     MLIRContext *context = &getContext();

@@ -36,8 +36,8 @@ def ConvertTritonToCudaTile : Pass<"convert-triton-to-cuda-tile", "mlir::ModuleO
           /*default=*/"1",
           "number of ctas in one SM">,
     Option<"numStages", "num-stages", "int",
-          /*default=*/"",
-          "number of stages for the kernel">
+          /*default=*/"0",
+          "number of stages for the kernel (0 omits the kernel latency hint)">
     ];
 }
 
